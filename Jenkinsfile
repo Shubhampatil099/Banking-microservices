@@ -56,7 +56,6 @@ pipeline {
                     ]
 
                     for (service in services) {
-
                         echo "Building ${service}"
 
                         dir(service) {
@@ -91,7 +90,6 @@ pipeline {
                     ]
 
                     for (service in services) {
-
                         echo "Building Docker image: ${service.image}"
 
                         dir(service.path) {
@@ -115,8 +113,14 @@ pipeline {
                     )
                 ]) {
 
-                    script {
+                    // Docker Login using PowerShell
+                    bat '''
+                        @echo off
+                        powershell -NoProfile -NonInteractive -Command "$env:DOCKER_PASSWORD | docker login --username $env:DOCKER_USERNAME --password-stdin"
+                        if errorlevel 1 exit /b 1
+                    '''
 
+                    script {
                         def images = [
                             'nbc-account-creation',
                             'nbc-customer-creation',
@@ -124,26 +128,18 @@ pipeline {
                             'nbc-api-gateway'
                         ]
 
-                        // Docker Login
-                        bat '''
-                            @echo off
-                            echo %DOCKER_PASSWORD% | docker login -u %DOCKER_USERNAME% --password-stdin
-                            if errorlevel 1 exit /b 1
-                        '''
-
-                        // Push all images
+                        // Push all Docker images
                         for (img in images) {
-
                             echo "Pushing Docker image: ${img}"
 
                             bat """
                                 docker push %DOCKER_USERNAME%/${img}:%DOCKER_TAG%
                             """
                         }
-
-                        // Docker Logout
-                        bat 'docker logout'
                     }
+
+                    // Docker Logout
+                    bat 'docker logout'
                 }
             }
         }
@@ -160,7 +156,6 @@ pipeline {
         stage('Deploy to Kubernetes') {
             steps {
                 script {
-
                     def services = [
                         [
                             manifest: 'kubernetes/account-creation.yml',
@@ -189,7 +184,6 @@ pipeline {
                     ]
 
                     for (service in services) {
-
                         echo "Deploying ${service.deployment}"
 
                         bat """
@@ -209,7 +203,6 @@ pipeline {
     }
 
     post {
-
         success {
             echo 'All four Banking Microservices CI/CD completed successfully!'
         }
