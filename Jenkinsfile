@@ -18,7 +18,7 @@ pipeline {
 
     stages {
 
-        // 1. Checkout
+        // 1. Git Checkout
         stage('Checkout') {
             steps {
                 echo 'Checking out Banking Microservices'
@@ -36,7 +36,7 @@ pipeline {
             }
         }
 
-        // 3. Approval
+        // 3. Code Review Approval
         stage('Code Review Approval') {
             steps {
                 input message: 'Approve build for all four microservices?',
@@ -56,6 +56,7 @@ pipeline {
                     ]
 
                     for (service in services) {
+
                         echo "Building ${service}"
 
                         dir(service) {
@@ -81,7 +82,7 @@ pipeline {
                         ],
                         [
                             path: 'service-registry',
-                            image: 'nbc-config-server'
+                            image: 'nbc-service-registry'
                         ],
                         [
                             path: 'Api-Gateway-Service',
@@ -90,6 +91,7 @@ pipeline {
                     ]
 
                     for (service in services) {
+
                         echo "Building Docker image: ${service.image}"
 
                         dir(service.path) {
@@ -102,7 +104,7 @@ pipeline {
             }
         }
 
-        // 6. Docker Push
+        // 6. Docker Hub Push
         stage('Docker Push') {
             steps {
                 withCredentials([
@@ -112,26 +114,34 @@ pipeline {
                         passwordVariable: 'DOCKER_PASSWORD'
                     )
                 ]) {
+
                     script {
+
                         def images = [
                             'nbc-account-creation',
                             'nbc-customer-creation',
-                            'nbc-config-server',
+                            'nbc-service-registry',
                             'nbc-api-gateway'
                         ]
 
+                        // Docker Login
                         bat '''
                             @echo off
                             echo %DOCKER_PASSWORD% | docker login -u %DOCKER_USERNAME% --password-stdin
                             if errorlevel 1 exit /b 1
                         '''
 
+                        // Push all images
                         for (img in images) {
+
+                            echo "Pushing Docker image: ${img}"
+
                             bat """
-                                docker push %DOCKER_USER%/${img}:%DOCKER_TAG%
+                                docker push %DOCKER_USERNAME%/${img}:%DOCKER_TAG%
                             """
                         }
 
+                        // Docker Logout
                         bat 'docker logout'
                     }
                 }
@@ -146,10 +156,11 @@ pipeline {
             }
         }
 
-        // 8. Deploy to Kubernetes
+        // 8. Kubernetes Deployment
         stage('Deploy to Kubernetes') {
             steps {
                 script {
+
                     def services = [
                         [
                             manifest: 'kubernetes/account-creation.yml',
@@ -167,7 +178,7 @@ pipeline {
                             manifest: 'kubernetes/service-registry.yml',
                             deployment: 'service-registry',
                             container: 'service-registry',
-                            image: 'nbc-config-server'
+                            image: 'nbc-service-registry'
                         ],
                         [
                             manifest: 'kubernetes/api-gateway.yml',
@@ -198,8 +209,9 @@ pipeline {
     }
 
     post {
+
         success {
-            echo 'All four Banking Microservices CI/CD pipelines completed successfully!'
+            echo 'All four Banking Microservices CI/CD completed successfully!'
         }
 
         failure {
