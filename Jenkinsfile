@@ -17,7 +17,7 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                echo 'Checking out Account Creation Service'
+                echo 'Checking out Account Service'
                 checkout scm
             }
         }
@@ -33,14 +33,14 @@ pipeline {
 
         stage('Code Review Approval') {
             steps {
-                input message: 'Approve Account Creation Service build?',
+                input message: 'Approve Account Service build?',
                       ok: 'Approve and Continue'
             }
         }
 
         stage('Maven Build') {
             steps {
-                dir('accountcreationservice') {
+                dir('account-service') {
                     withCredentials([
                         string(
                             credentialsId: 'oracle-db-password',
@@ -55,7 +55,7 @@ pipeline {
 
         stage('Docker Build') {
             steps {
-                dir('accountcreationservice') {
+                dir('account-service') {
                     bat 'docker build -t %DOCKER_USER%/%DOCKER_IMAGE%:%DOCKER_TAG% .'
                 }
             }
@@ -85,7 +85,7 @@ pipeline {
 
         stage('Kubernetes Deployment Approval') {
             steps {
-                input message: 'Approve deployment of Account Creation Service?',
+                input message: 'Approve deployment of Account Service?',
                       ok: 'Approve Deployment'
             }
         }
@@ -106,15 +106,15 @@ pipeline {
 
     post {
         success {
-            echo 'Account Creation Service CI/CD completed successfully!'
+            echo 'Account Service CI/CD completed successfully!'
         }
 
         failure {
-            echo 'Account Creation Service pipeline failed. Check Console Output.'
+            echo 'Account Service pipeline failed. Check Console Output.'
         }
 
         always {
-            echo 'Account Creation Service pipeline execution completed.'
+            echo 'Account Service pipeline execution completed.'
         }
     }
 }
