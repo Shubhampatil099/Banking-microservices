@@ -2,26 +2,31 @@
 pipeline {
     agent any
 
+    options {
+        skipDefaultCheckout(true)
+    }
+
     tools {
         maven 'Maven-3.9'
     }
 
     environment {
-        DOCKER_TAG = "${BUILD_NUMBER}"
-        DOCKER_IMAGE = "nbc-account-creation"
         DOCKER_USER = "dockershubhampatil"
+        DOCKER_TAG = "${BUILD_NUMBER}"
         KUBECONFIG = 'C:\\Users\\TCS\\.kube\\config'
     }
 
     stages {
 
+        // 1. Checkout
         stage('Checkout') {
             steps {
-                echo 'Checking out Account Service'
+                echo 'Checking out Banking Microservices'
                 checkout scm
             }
         }
 
+        // 2. Environment Check
         stage('Check Environment') {
             steps {
                 bat 'java -version'
@@ -31,36 +36,73 @@ pipeline {
             }
         }
 
+        // 3. Approval
         stage('Code Review Approval') {
             steps {
-                input message: 'Approve Account Service build?',
+                input message: 'Approve build for all four microservices?',
                       ok: 'Approve and Continue'
             }
         }
 
+        // 4. Maven Build
         stage('Maven Build') {
             steps {
-                dir('account-service') {
-                    withCredentials([
-                        string(
-                            credentialsId: 'oracle-db-password',
-                            variable: 'ORACLE_DB_PASSWORD'
-                        )
-                    ]) {
-                        bat 'mvn clean package'
+                script {
+                    def services = [
+                        'account-service',
+                        'customer-service',
+                        'service-registry',
+                        'Api-Gateway-Service'
+                    ]
+
+                    for (service in services) {
+                        echo "Building ${service}"
+
+                        dir(service) {
+                            bat 'mvn clean package'
+                        }
                     }
                 }
             }
         }
 
+        // 5. Docker Build
         stage('Docker Build') {
             steps {
-                dir('account-service') {
-                    bat 'docker build -t %DOCKER_USER%/%DOCKER_IMAGE%:%DOCKER_TAG% .'
+                script {
+                    def services = [
+                        [
+                            path: 'account-service',
+                            image: 'nbc-account-creation'
+                        ],
+                        [
+                            path: 'customer-service',
+                            image: 'nbc-customer-creation'
+                        ],
+                        [
+                            path: 'service-registry',
+                            image: 'nbc-config-server'
+                        ],
+                        [
+                            path: 'Api-Gateway-Service',
+                            image: 'nbc-api-gateway'
+                        ]
+                    ]
+
+                    for (service in services) {
+                        echo "Building Docker image: ${service.image}"
+
+                        dir(service.path) {
+                            bat """
+                                docker build -t %DOCKER_USER%/${service.image}:%DOCKER_TAG% .
+                            """
+                        }
+                    }
                 }
             }
         }
 
+        // 6. Docker Push
         stage('Docker Push') {
             steps {
                 withCredentials([
@@ -70,51 +112,102 @@ pipeline {
                         passwordVariable: 'DOCKER_PASSWORD'
                     )
                 ]) {
-                    bat '''
-                        @echo off
-                        echo %DOCKER_PASSWORD% | docker login -u %DOCKER_USERNAME% --password-stdin
-                        if errorlevel 1 exit /b 1
+                    script {
+                        def images = [
+                            'nbc-account-creation',
+                            'nbc-customer-creation',
+                            'nbc-config-server',
+                            'nbc-api-gateway'
+                        ]
 
-                        docker push %DOCKER_USER%/%DOCKER_IMAGE%:%DOCKER_TAG%
+                        bat '''
+                            @echo off
+                            echo %DOCKER_PASSWORD% | docker login -u %DOCKER_USERNAME% --password-stdin
+                            if errorlevel 1 exit /b 1
+                        '''
 
-                        docker logout
-                    '''
+                        for (img in images) {
+                            bat """
+                                docker push %DOCKER_USER%/${img}:%DOCKER_TAG%
+                            """
+                        }
+
+                        bat 'docker logout'
+                    }
                 }
             }
         }
 
+        // 7. Kubernetes Deployment Approval
         stage('Kubernetes Deployment Approval') {
             steps {
-                input message: 'Approve deployment of Account Service?',
+                input message: 'Approve deployment of all four microservices?',
                       ok: 'Approve Deployment'
             }
         }
 
+        // 8. Deploy to Kubernetes
         stage('Deploy to Kubernetes') {
             steps {
-                bat 'kubectl apply -f kubernetes/account-creation.yml'
+                script {
+                    def services = [
+                        [
+                            manifest: 'kubernetes/account-creation.yml',
+                            deployment: 'account-creation',
+                            container: 'account-creation',
+                            image: 'nbc-account-creation'
+                        ],
+                        [
+                            manifest: 'kubernetes/customer-creation.yml',
+                            deployment: 'customer-creation',
+                            container: 'customer-creation',
+                            image: 'nbc-customer-creation'
+                        ],
+                        [
+                            manifest: 'kubernetes/service-registry.yml',
+                            deployment: 'service-registry',
+                            container: 'service-registry',
+                            image: 'nbc-config-server'
+                        ],
+                        [
+                            manifest: 'kubernetes/api-gateway.yml',
+                            deployment: 'api-gateway',
+                            container: 'api-gateway',
+                            image: 'nbc-api-gateway'
+                        ]
+                    ]
 
-                bat 'kubectl set image deployment/account-creation account-creation=%DOCKER_USER%/%DOCKER_IMAGE%:%DOCKER_TAG%'
+                    for (service in services) {
 
-                bat 'kubectl rollout status deployment/account-creation --timeout=180s'
+                        echo "Deploying ${service.deployment}"
 
-                bat 'kubectl get pods'
-                bat 'kubectl get services'
+                        bat """
+                            kubectl apply -f ${service.manifest}
+
+                            kubectl set image deployment/${service.deployment} ${service.container}=%DOCKER_USER%/${service.image}:%DOCKER_TAG%
+
+                            kubectl rollout status deployment/${service.deployment} --timeout=180s
+                        """
+                    }
+
+                    bat 'kubectl get pods'
+                    bat 'kubectl get services'
+                }
             }
         }
     }
 
     post {
         success {
-            echo 'Account Service CI/CD completed successfully!'
+            echo 'All four Banking Microservices CI/CD pipelines completed successfully!'
         }
 
         failure {
-            echo 'Account Service pipeline failed. Check Console Output.'
+            echo 'Banking Microservices CI/CD failed. Check Console Output.'
         }
 
         always {
-            echo 'Account Service pipeline execution completed.'
+            echo 'Banking Microservices pipeline execution completed.'
         }
     }
 }
