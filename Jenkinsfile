@@ -113,7 +113,7 @@ pipeline {
                     )
                 ]) {
 
-                    // Docker Login using PowerShell
+                    // Docker Login
                     bat '''
                         @echo off
                         powershell -NoProfile -NonInteractive -Command "$env:DOCKER_PASSWORD | docker login --username $env:DOCKER_USERNAME --password-stdin"
@@ -158,15 +158,15 @@ pipeline {
                 script {
                     def services = [
                         [
-                            manifest: 'kubernetes/account-creation.yml',
-                            deployment: 'account-creation',
-                            container: 'account-creation',
+                            manifest: 'kubernetes/account-service.yml',
+                            deployment: 'account-service',
+                            container: 'account-service',
                             image: 'nbc-account-creation'
                         ],
                         [
-                            manifest: 'kubernetes/customer-creation.yml',
-                            deployment: 'customer-creation',
-                            container: 'customer-creation',
+                            manifest: 'kubernetes/customer-service.yml',
+                            deployment: 'customer-service',
+                            container: 'customer-service',
                             image: 'nbc-customer-creation'
                         ],
                         [
